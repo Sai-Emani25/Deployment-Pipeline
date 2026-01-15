@@ -1,0 +1,47 @@
+name: Deploy to Vercel
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy to Vercel
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: read
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy with Smart Deploy
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          # Platform Configuration
+          deployment_platform: vercel
+          vercel_token: ${{ secrets.VERCEL_TOKEN }}
+          vercel_org_id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel_project_id: ${{ secrets.VERCEL_PROJECT_ID }}
+          
+          # Build Configuration
+          build_dir: 'dist'
+          build_command: 'npm run build'
+          
+          # Quality Checks
+          enable_linting: true
+          lint_fail_on_error: false
+          
+          # Node Configuration
+          node_version: '18'
+          package_manager: 'npm'
+          
+          # Notifications
+          enable_notifications: true
+          
+          # Advanced Options
+          enable_cache: true
+          create_artifact: true

@@ -1,0 +1,467 @@
+name: 'Smart Deploy - Multi-Platform Deployment Action'
+description: '🚀 Deploy your web projects to GitHub Pages, Netlify, or Vercel with automated linting, testing, and notifications'
+author: 'Deployment Pipeline Team'
+
+branding:
+  icon: 'upload-cloud'
+  color: 'purple'
+
+inputs:
+  # Authentication
+  github_token:
+    description: 'GitHub token for deployment (required for GitHub Pages)'
+    required: false
+  
+  # Deployment Platform
+  deployment_platform:
+    description: 'Deployment platform: github-pages, netlify, vercel, or artifact (default: github-pages)'
+    required: false
+    default: 'github-pages'
+  
+  # Netlify Configuration
+  netlify_auth_token:
+    description: 'Netlify authentication token (required for Netlify deployment)'
+    required: false
+  netlify_site_id:
+    description: 'Netlify site ID (required for Netlify deployment)'
+    required: false
+  
+  # Vercel Configuration
+  vercel_token:
+    description: 'Vercel authentication token (required for Vercel deployment)'
+    required: false
+  vercel_org_id:
+    description: 'Vercel organization ID (required for Vercel deployment)'
+    required: false
+  vercel_project_id:
+    description: 'Vercel project ID (required for Vercel deployment)'
+    required: false
+  
+  # Build Configuration
+  source_dir:
+    description: 'Source directory containing your files (default: .)'
+    required: false
+    default: '.'
+  build_dir:
+    description: 'Build output directory (default: dist)'
+    required: false
+    default: 'dist'
+  build_command:
+    description: 'Custom build command to run (optional, e.g., "npm run build")'
+    required: false
+    default: ''
+  
+  # Quality Checks
+  enable_linting:
+    description: 'Enable ESLint checks before deployment (default: true)'
+    required: false
+    default: 'true'
+  enable_tests:
+    description: 'Enable tests before deployment (default: false)'
+    required: false
+    default: 'false'
+  lint_fail_on_error:
+    description: 'Fail deployment if linting errors are found (default: false)'
+    required: false
+    default: 'false'
+  
+  # Node Configuration
+  node_version:
+    description: 'Node.js version to use (default: 18)'
+    required: false
+    default: '18'
+  package_manager:
+    description: 'Package manager to use: npm, yarn, or pnpm (default: npm)'
+    required: false
+    default: 'npm'
+  
+  # GitHub Pages Configuration
+  publish_branch:
+    description: 'Branch to publish to for GitHub Pages (default: gh-pages)'
+    required: false
+    default: 'gh-pages'
+  cname:
+    description: 'Custom domain for GitHub Pages (optional)'
+    required: false
+    default: ''
+  
+  # File Handling
+  files_to_copy:
+    description: 'Comma-separated list of files/patterns to copy (default: *.html,*.css,*.js,*.json,assets/**)'
+    required: false
+    default: '*.html,*.css,*.js,*.json,assets/**,images/**,fonts/**,*.png,*.jpg,*.svg,*.ico'
+  exclude_files:
+    description: 'Comma-separated list of files/patterns to exclude (optional)'
+    required: false
+    default: 'node_modules/**,.git/**,.github/**,*.md'
+  
+  # Notifications
+  enable_notifications:
+    description: 'Enable deployment notifications in PR comments (default: true)'
+    required: false
+    default: 'true'
+  slack_webhook:
+    description: 'Slack webhook URL for deployment notifications (optional)'
+    required: false
+    default: ''
+  
+  # Advanced Options
+  enable_cache:
+    description: 'Enable dependency caching for faster builds (default: true)'
+    required: false
+    default: 'true'
+  create_artifact:
+    description: 'Create and upload build artifact (default: true)'
+    required: false
+    default: 'true'
+  artifact_name:
+    description: 'Name for the build artifact (default: deployment-build)'
+    required: false
+    default: 'deployment-build'
+  artifact_retention_days:
+    description: 'Days to retain the artifact (default: 7)'
+    required: false
+    default: '7'
+
+outputs:
+  deployment_url:
+    description: 'URL where the site is deployed'
+    value: ${{ steps.set-outputs.outputs.deployment_url }}
+  deployment_status:
+    description: 'Status of the deployment (success, failed, skipped)'
+    value: ${{ steps.set-outputs.outputs.deployment_status }}
+  build_time:
+    description: 'Time taken to build the project (in seconds)'
+    value: ${{ steps.set-outputs.outputs.build_time }}
+  lint_status:
+    description: 'Linting status (passed, failed, skipped)'
+    value: ${{ steps.set-outputs.outputs.lint_status }}
+  artifact_url:
+    description: 'URL to download the build artifact'
+    value: ${{ steps.set-outputs.outputs.artifact_url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: 📋 Validate inputs
+      shell: bash
+      run: |
+        echo "🔍 Validating deployment configuration..."
+        
+        if [ "${{ inputs.deployment_platform }}" == "github-pages" ] && [ -z "${{ inputs.github_token }}" ]; then
+          echo "❌ Error: github_token is required for GitHub Pages deployment"
+          exit 1
+        fi
+        
+        if [ "${{ inputs.deployment_platform }}" == "netlify" ]; then
+          if [ -z "${{ inputs.netlify_auth_token }}" ] || [ -z "${{ inputs.netlify_site_id }}" ]; then
+            echo "❌ Error: netlify_auth_token and netlify_site_id are required for Netlify deployment"
+            exit 1
+          fi
+        fi
+        
+        if [ "${{ inputs.deployment_platform }}" == "vercel" ]; then
+          if [ -z "${{ inputs.vercel_token }}" ] || [ -z "${{ inputs.vercel_org_id }}" ] || [ -z "${{ inputs.vercel_project_id }}" ]; then
+            echo "❌ Error: vercel_token, vercel_org_id, and vercel_project_id are required for Vercel deployment"
+            exit 1
+          fi
+        fi
+        
+        echo "✅ Configuration validated successfully"
+        echo "📦 Deployment platform: ${{ inputs.deployment_platform }}"
+        echo "🔧 Package manager: ${{ inputs.package_manager }}"
+        echo "📁 Build directory: ${{ inputs.build_dir }}"
+      
+    - name: ⏱️ Start build timer
+      shell: bash
+      run: echo "BUILD_START_TIME=$(date +%s)" >> $GITHUB_ENV
+    
+    - name: 📥 Checkout code
+      uses: actions/checkout@v4
+      
+    - name: 🔧 Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node_version }}
+        cache: ${{ inputs.enable_cache == 'true' && inputs.package_manager || '' }}
+    
+    - name: 📦 Check for package.json
+      id: check_package
+      shell: bash
+      run: |
+        if [ -f "package.json" ]; then
+          echo "has_package=true" >> $GITHUB_OUTPUT
+          echo "✅ Found package.json"
+        else
+          echo "has_package=false" >> $GITHUB_OUTPUT
+          echo "ℹ️ No package.json found"
+        fi
+    
+    - name: 📚 Install dependencies
+      if: steps.check_package.outputs.has_package == 'true'
+      shell: bash
+      run: |
+        echo "📥 Installing dependencies with ${{ inputs.package_manager }}..."
+        case "${{ inputs.package_manager }}" in
+          npm)
+            npm ci 2>/dev/null || npm install
+            ;;
+          yarn)
+            yarn install --frozen-lockfile 2>/dev/null || yarn install
+            ;;
+          pnpm)
+            pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+            ;;
+          *)
+            echo "❌ Unknown package manager: ${{ inputs.package_manager }}"
+            exit 1
+            ;;
+        esac
+        echo "✅ Dependencies installed successfully"
+    
+    - name: 🔍 Run ESLint
+      id: lint
+      if: inputs.enable_linting == 'true' && steps.check_package.outputs.has_package == 'true'
+      shell: bash
+      continue-on-error: ${{ inputs.lint_fail_on_error != 'true' }}
+      run: |
+        if grep -q "\"lint\"" package.json; then
+          echo "🔍 Running ESLint..."
+          if ${{ inputs.package_manager }} run lint; then
+            echo "lint_status=passed" >> $GITHUB_OUTPUT
+            echo "✅ Linting passed"
+          else
+            echo "lint_status=failed" >> $GITHUB_OUTPUT
+            echo "⚠️ Linting failed"
+            if [ "${{ inputs.lint_fail_on_error }}" == "true" ]; then
+              exit 1
+            fi
+          fi
+        else
+          echo "lint_status=skipped" >> $GITHUB_OUTPUT
+          echo "ℹ️ No lint script found, skipping..."
+        fi
+    
+    - name: 🧪 Run tests
+      id: test
+      if: inputs.enable_tests == 'true' && steps.check_package.outputs.has_package == 'true'
+      shell: bash
+      run: |
+        if grep -q "\"test\"" package.json; then
+          echo "🧪 Running tests..."
+          ${{ inputs.package_manager }} test
+          echo "✅ Tests passed"
+        else
+          echo "ℹ️ No test script found, skipping..."
+        fi
+    
+    - name: 🏗️ Run custom build command
+      if: inputs.build_command != ''
+      shell: bash
+      run: |
+        echo "🏗️ Running custom build command: ${{ inputs.build_command }}"
+        ${{ inputs.build_command }}
+        echo "✅ Build command completed"
+    
+    - name: 📁 Create build directory
+      shell: bash
+      run: |
+        echo "📁 Creating build directory: ${{ inputs.build_dir }}"
+        mkdir -p "${{ inputs.build_dir }}"
+    
+    - name: 📋 Copy files to build directory
+      shell: bash
+      run: |
+        echo "📋 Copying files from ${{ inputs.source_dir }} to ${{ inputs.build_dir }}"
+        
+        # Convert exclude patterns to array
+        IFS=',' read -ra EXCLUDES <<< "${{ inputs.exclude_files }}"
+        
+        # Copy files based on patterns
+        IFS=',' read -ra FILES <<< "${{ inputs.files_to_copy }}"
+        for pattern in "${FILES[@]}"; do
+          pattern=$(echo "$pattern" | xargs)
+          
+          # Check if pattern should be excluded
+          should_exclude=false
+          for exclude in "${EXCLUDES[@]}"; do
+            exclude=$(echo "$exclude" | xargs)
+            if [[ "$pattern" == "$exclude" ]]; then
+              should_exclude=true
+              break
+            fi
+          done
+          
+          if [ "$should_exclude" = true ]; then
+            echo "⏭️ Skipping excluded pattern: $pattern"
+            continue
+          fi
+          
+          echo "📄 Copying: $pattern"
+          if [[ "$pattern" == *"**"* ]]; then
+            # Handle recursive patterns
+            dir_pattern="${pattern%%/**}"
+            if [ -d "$dir_pattern" ]; then
+              cp -r "$dir_pattern" "${{ inputs.build_dir }}/" 2>/dev/null || true
+            fi
+          else
+            # Handle file patterns
+            shopt -s nullglob
+            for file in $pattern; do
+              if [ -e "$file" ]; then
+                cp -r "$file" "${{ inputs.build_dir }}/" 2>/dev/null || true
+              fi
+            done
+          fi
+        done
+        
+        # Add CNAME if specified
+        if [ -n "${{ inputs.cname }}" ]; then
+          echo "${{ inputs.cname }}" > "${{ inputs.build_dir }}/CNAME"
+          echo "✅ Added CNAME: ${{ inputs.cname }}"
+        fi
+        
+        echo "📊 Build directory contents:"
+        ls -lah "${{ inputs.build_dir }}"
+    
+    - name: 📦 Create build artifact
+      if: inputs.create_artifact == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: ${{ inputs.build_dir }}
+        retention-days: ${{ inputs.artifact_retention_days }}
+    
+    - name: 🚀 Deploy to GitHub Pages
+      id: deploy-gh-pages
+      if: inputs.deployment_platform == 'github-pages'
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ inputs.github_token }}
+        publish_dir: ${{ inputs.build_dir }}
+        publish_branch: ${{ inputs.publish_branch }}
+        user_name: 'github-actions[bot]'
+        user_email: 'github-actions[bot]@users.noreply.github.com'
+        commit_message: '🚀 Deploy: ${{ github.event.head_commit.message }}'
+        cname: ${{ inputs.cname }}
+    
+    - name: 🚀 Deploy to Netlify
+      id: deploy-netlify
+      if: inputs.deployment_platform == 'netlify'
+      shell: bash
+      run: |
+        echo "🚀 Deploying to Netlify..."
+        npx netlify-cli deploy \
+          --dir="${{ inputs.build_dir }}" \
+          --site="${{ inputs.netlify_site_id }}" \
+          --auth="${{ inputs.netlify_auth_token }}" \
+          --prod
+        echo "✅ Deployed to Netlify"
+    
+    - name: 🚀 Deploy to Vercel
+      id: deploy-vercel
+      if: inputs.deployment_platform == 'vercel'
+      shell: bash
+      run: |
+        echo "🚀 Deploying to Vercel..."
+        npx vercel deploy \
+          --token="${{ inputs.vercel_token }}" \
+          --prod \
+          --yes \
+          "${{ inputs.build_dir }}"
+        echo "✅ Deployed to Vercel"
+    
+    - name: ⏱️ Calculate build time
+      shell: bash
+      run: |
+        BUILD_END_TIME=$(date +%s)
+        BUILD_TIME=$((BUILD_END_TIME - BUILD_START_TIME))
+        echo "BUILD_TIME=$BUILD_TIME" >> $GITHUB_ENV
+        echo "⏱️ Build completed in ${BUILD_TIME} seconds"
+    
+    - name: 📊 Set outputs
+      id: set-outputs
+      shell: bash
+      run: |
+        # Determine deployment URL based on platform
+        case "${{ inputs.deployment_platform }}" in
+          github-pages)
+            DEPLOYMENT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+            if [ -n "${{ inputs.cname }}" ]; then
+              DEPLOYMENT_URL="https://${{ inputs.cname }}"
+            fi
+            ;;
+          netlify)
+            DEPLOYMENT_URL="https://${{ inputs.netlify_site_id }}.netlify.app"
+            ;;
+          vercel)
+            DEPLOYMENT_URL="Vercel deployment URL (check Vercel dashboard)"
+            ;;
+          artifact)
+            DEPLOYMENT_URL="Build artifact created"
+            ;;
+          *)
+            DEPLOYMENT_URL="Unknown platform"
+            ;;
+        esac
+        
+        echo "deployment_url=$DEPLOYMENT_URL" >> $GITHUB_OUTPUT
+        echo "deployment_status=success" >> $GITHUB_OUTPUT
+        echo "build_time=$BUILD_TIME" >> $GITHUB_OUTPUT
+        echo "lint_status=${{ steps.lint.outputs.lint_status || 'skipped' }}" >> $GITHUB_OUTPUT
+        echo "artifact_url=https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> $GITHUB_OUTPUT
+        
+        echo "✅ Deployment successful!"
+        echo "🌐 Deployment URL: $DEPLOYMENT_URL"
+        echo "⏱️ Build time: $BUILD_TIME seconds"
+    
+    - name: 💬 Comment on PR
+      if: inputs.enable_notifications == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        github-token: ${{ inputs.github_token }}
+        script: |
+          const deploymentUrl = '${{ steps.set-outputs.outputs.deployment_url }}';
+          const buildTime = '${{ steps.set-outputs.outputs.build_time }}';
+          const lintStatus = '${{ steps.set-outputs.outputs.lint_status }}';
+          
+          const lintEmoji = lintStatus === 'passed' ? '✅' : lintStatus === 'failed' ? '⚠️' : 'ℹ️';
+          
+          const comment = `## 🚀 Deployment Preview
+          
+          **Status:** ✅ Deployed successfully
+          **Platform:** ${{ inputs.deployment_platform }}
+          **Build Time:** ${buildTime}s
+          **Linting:** ${lintEmoji} ${lintStatus}
+          
+          **Preview URL:** ${deploymentUrl}
+          
+          ---
+          *Deployed by [Smart Deploy Action](https://github.com/${{ github.repository }})*`;
+          
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: comment
+          });
+    
+    - name: 📢 Send Slack notification
+      if: inputs.slack_webhook != ''
+      shell: bash
+      run: |
+        curl -X POST "${{ inputs.slack_webhook }}" \
+          -H 'Content-Type: application/json' \
+          -d '{
+            "text": "🚀 Deployment Complete",
+            "blocks": [
+              {
+                "type": "section",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "*Deployment Status:* ✅ Success\n*Platform:* ${{ inputs.deployment_platform }}\n*URL:* ${{ steps.set-outputs.outputs.deployment_url }}\n*Build Time:* ${{ steps.set-outputs.outputs.build_time }}s"
+                }
+              }
+            ]
+          }'
+        echo "✅ Slack notification sent"

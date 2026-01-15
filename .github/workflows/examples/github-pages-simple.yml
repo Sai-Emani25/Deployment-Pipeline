@@ -1,0 +1,27 @@
+name: Deploy to GitHub Pages (Simple)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: write
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy with Smart Deploy
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          deployment_platform: github-pages
+          enable_linting: true
+          enable_notifications: true

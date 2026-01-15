@@ -1,0 +1,22 @@
+{
+    "name": "deployment-pipeline-demo",
+    "version": "1.0.0",
+    "description": "Automated deployment pipeline demo with GitHub Actions",
+    "main": "script.js",
+    "scripts": {
+        "lint": "eslint script.js",
+        "lint:fix": "eslint script.js --fix",
+        "start": "npx http-server -p 8080 -o"
+    },
+    "keywords": [
+        "deployment",
+        "github-actions",
+        "ci-cd",
+        "automation"
+    ],
+    "author": "",
+    "license": "MIT",
+    "devDependencies": {
+        "eslint": "^8.50.0"
+    }
+}

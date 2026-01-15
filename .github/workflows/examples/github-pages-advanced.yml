@@ -1,0 +1,65 @@
+name: Deploy to GitHub Pages (Advanced)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Advanced Deployment
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: write
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy with Smart Deploy
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          # Authentication
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          
+          # Platform Configuration
+          deployment_platform: github-pages
+          publish_branch: gh-pages
+          cname: 'www.example.com'  # Optional: Your custom domain
+          
+          # Build Configuration
+          source_dir: '.'
+          build_dir: 'dist'
+          build_command: 'npm run build'  # Optional: Custom build script
+          
+          # Quality Checks
+          enable_linting: true
+          lint_fail_on_error: false
+          enable_tests: true
+          
+          # Node Configuration
+          node_version: '18'
+          package_manager: 'npm'
+          
+          # File Handling
+          files_to_copy: '*.html,*.css,*.js,assets/**,images/**'
+          exclude_files: 'node_modules/**,.git/**,*.md'
+          
+          # Notifications
+          enable_notifications: true
+          slack_webhook: ${{ secrets.SLACK_WEBHOOK }}  # Optional
+          
+          # Advanced Options
+          enable_cache: true
+          create_artifact: true
+          artifact_name: 'production-build'
+          artifact_retention_days: 30
+      
+      - name: 📊 Display deployment info
+        run: |
+          echo "Deployment URL: ${{ steps.deploy.outputs.deployment_url }}"
+          echo "Build Time: ${{ steps.deploy.outputs.build_time }}s"
+          echo "Lint Status: ${{ steps.deploy.outputs.lint_status }}"

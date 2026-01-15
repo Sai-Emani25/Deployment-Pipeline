@@ -1,0 +1,72 @@
+name: Multi-Platform Deployment
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Deployment platform'
+        required: true
+        type: choice
+        options:
+          - github-pages
+          - netlify
+          - vercel
+
+jobs:
+  deploy-github-pages:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    if: github.event.inputs.platform == 'github-pages' || github.event.inputs.platform == ''
+    
+    permissions:
+      contents: write
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy to GitHub Pages
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          deployment_platform: github-pages
+          enable_linting: true
+          enable_notifications: true
+  
+  deploy-netlify:
+    name: Deploy to Netlify
+    runs-on: ubuntu-latest
+    if: github.event.inputs.platform == 'netlify'
+    
+    permissions:
+      contents: read
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy to Netlify
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          deployment_platform: netlify
+          netlify_auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          netlify_site_id: ${{ secrets.NETLIFY_SITE_ID }}
+          enable_linting: true
+  
+  deploy-vercel:
+    name: Deploy to Vercel
+    runs-on: ubuntu-latest
+    if: github.event.inputs.platform == 'vercel'
+    
+    permissions:
+      contents: read
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy to Vercel
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          deployment_platform: vercel
+          vercel_token: ${{ secrets.VERCEL_TOKEN }}
+          vercel_org_id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel_project_id: ${{ secrets.VERCEL_PROJECT_ID }}
+          enable_linting: true

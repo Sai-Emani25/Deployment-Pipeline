@@ -1,0 +1,46 @@
+name: Deploy to Netlify
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy to Netlify
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: read
+      pull-requests: write
+    
+    steps:
+      - name: 🚀 Deploy with Smart Deploy
+        uses: ./  # Replace with: your-username/deployment-pipeline@v1
+        with:
+          # Platform Configuration
+          deployment_platform: netlify
+          netlify_auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          netlify_site_id: ${{ secrets.NETLIFY_SITE_ID }}
+          
+          # Build Configuration
+          build_dir: 'dist'
+          build_command: 'npm run build'
+          
+          # Quality Checks
+          enable_linting: true
+          enable_tests: false
+          
+          # Node Configuration
+          node_version: '18'
+          package_manager: 'npm'
+          
+          # Notifications
+          enable_notifications: true
+          
+          # Advanced Options
+          enable_cache: true
+          create_artifact: true
